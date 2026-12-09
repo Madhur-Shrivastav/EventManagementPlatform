@@ -59,10 +59,12 @@ export default function PublicEvent() {
 
     if (rows) {
       eventData = {
-        name: rows[0]?.event_name,
-        slug: rows[0]?.slug,
-        status: rows[0]?.event_status,
-      }
+  id: rows[0]?.event_id,
+  name: rows[0]?.event_name,
+  slug: rows[0]?.slug,
+  status: rows[0]?.event_status,
+  ticket_categories: categories,
+}
 
       categories = rows.map(ticket => ({
         id: ticket.ticket_id,
@@ -117,11 +119,7 @@ export default function PublicEvent() {
     []
   ).filter(section => section.is_visible !== false)
 
-  const categories = (
-    event?.ticket_categories ||
-    event?.tickets ||
-    []
-  ).filter(category => category.is_active !== false)
+  const categories = ticketCategories
 
   const updateParticipant = (field, value) => {
     setParticipant(previous => ({
