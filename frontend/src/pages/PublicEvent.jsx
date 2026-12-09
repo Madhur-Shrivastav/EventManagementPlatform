@@ -41,33 +41,65 @@ export default function PublicEvent() {
   const [sending, setSending] = useState(false)
 
   const fetchEvent = async () => {
-    setLoading(true)
-    setError('')
+  setLoading(true)
+  setError("")
 
-    try {
-      const response = await api.get(`/public/events/${slug}`)
+  try {
+    const response = await api.get(`/public/events/${slug}`)
+    const data = response.data
 
-      const eventData = response.data.event || response.data
+    const rows = Array.isArray(data)
+      ? data
+      : Array.isArray(data.event)
+        ? data.event
+        : null
 
-      setEvent(eventData)
+    let eventData
+    let categories
 
-      const categories =
-        eventData.ticket_categories ||
-        eventData.tickets ||
-        []
+    if (rows) {
+      eventData = {
+        name: rows[0]?.event_name,
+        slug: rows[0]?.slug,
+        status: rows[0]?.event_status,
+      }
 
-      const activeCategories = categories.filter(
-        category => category.is_active !== false
-      )
+      categories = rows.map(ticket => ({
+        id: ticket.ticket_id,
+        name: ticket.ticket_name,
+        price: ticket.price,
+        capacity: ticket.capacity,
+        is_active: ticket.is_active,
+        registration_start: ticket.registration_start,
+        registration_end: ticket.registration_end,
+      }))
+    } else {
+      eventData = data.event || data
 
-      setTicket(activeCategories[0]?.id || '')
-    } catch (err) {
-      setError(getErrorMessage(err))
-      setEvent(null)
-    } finally {
-      setLoading(false)
+      const rawCategories =
+        eventData.ticket_categories || eventData.tickets || []
+
+      categories = rawCategories.map(ticket => ({
+        ...ticket,
+        id: ticket.id || ticket.ticket_id,
+        name: ticket.name || ticket.ticket_name,
+      }))
     }
+
+    setEvent(eventData)
+    setTicketCategories(categories.filter(ticket => ticket.is_active !== false))
+
+    if (categories.length > 0) {
+      setTicket(categories.find(t => t.is_active !== false)?.id || "")
+    } else {
+      setTicket("")
+    }
+  } catch (err) {
+    setError(getErrorMessage(err))
+  } finally {
+    setLoading(false)
   }
+}
 
   useEffect(() => {
     fetchEvent()
