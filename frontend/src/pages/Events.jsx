@@ -9,6 +9,9 @@ import {
   ArrowUpRight,
   MapPin,
   RefreshCw,
+  Copy,
+  Check,
+  ExternalLink,
 } from 'lucide-react'
 
 import api, { getErrorMessage } from '../api/client'
@@ -21,6 +24,7 @@ export default function Events() {
   const [success, setSuccess] = useState('')
   const [query, setQuery] = useState('')
   const [deletingId, setDeletingId] = useState(null)
+  const [copiedId, setCopiedId] = useState(null)
 
   const fetchEvents = useCallback(async () => {
     setLoading(true)
@@ -58,33 +62,73 @@ export default function Events() {
     )
   }, [events, query])
 
-  const handleDelete = async (event) => {
+  const getEventId = event => event.id || event.event_id
+
+  const getPublicSlug = event =>
+    event.slug || event.public_slug || event.event_slug
+
+  const handleShare = async event => {
+    const slug = getPublicSlug(event)
+
+    if (!slug) {
+      setError(
+        'This event does not have a public slug. Check whether the GET /events response includes the event slug.'
+      )
+      return
+    }
+
+    const shareUrl = `${window.location.origin}/events/${encodeURIComponent(slug)}`
+
+    try {
+      await navigator.clipboard.writeText(shareUrl)
+      setCopiedId(getEventId(event))
+      setSuccess('Public event link copied successfully.')
+      setError('')
+    } catch (err) {
+      setError('Unable to copy the link. Please copy it manually: ' + shareUrl)
+    }
+  }
+
+  const handleDelete = async event => {
+    const eventId = getEventId(event)
+
+    if (!eventId) {
+      setError('Event ID is missing.')
+      return
+    }
+
     const confirmed = window.confirm(
       `Are you sure you want to delete "${event.name}"?\n\nThis action cannot be undone.`
     )
 
     if (!confirmed) return
 
-    setDeletingId(event.id)
+    setDeletingId(eventId)
     setError('')
     setSuccess('')
 
     try {
-      await api.delete(`/events/${event.id}`)
+      await api.delete(`/events/${encodeURIComponent(eventId)}`)
 
       setEvents(current =>
-        current.filter(item => item.id !== event.id)
+        current.filter(item => getEventId(item) !== eventId)
       )
 
       setSuccess(`"${event.name}" was deleted successfully.`)
     } catch (err) {
-      setError(getErrorMessage(err))
+      if (err.response?.status === 404) {
+        setError(
+          'Delete route not found. Ensure API Gateway has DELETE /events/{event_id} connected to your events Lambda, and that the Lambda route dispatcher handles this method and path.'
+        )
+      } else {
+        setError(getErrorMessage(err))
+      }
     } finally {
       setDeletingId(null)
     }
   }
 
-  const formatDate = (date) => {
+  const formatDate = date => {
     if (!date) return 'Date not set'
 
     const parsedDate = new Date(date)
@@ -168,74 +212,113 @@ export default function Events() {
           </div>
         ) : filteredEvents.length > 0 ? (
           <div className="divide-y divide-slate-100">
-            {filteredEvents.map(event => (
-              <div
-                key={event.id}
-                className="flex flex-col gap-4 p-5 sm:flex-row sm:items-center"
-              >
-                <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-brand-50 text-brand-600">
-                  <CalendarDays size={22} />
-                </div>
+            {filteredEvents.map(event => {
+              const eventId = getEventId(event)
+              const isPublished = event.status === 'published'
+              const hasSlug = Boolean(getPublicSlug(event))
 
-                <div className="min-w-0 flex-1">
+              return (
+                <div
+                  key={eventId}
+                  className="flex flex-col gap-4 p-5 sm:flex-row sm:items-center"
+                >
+                  <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-brand-50 text-brand-600">
+                    <CalendarDays size={22} />
+                  </div>
+
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <h3 className="font-semibold text-slate-900">
+                        {event.name}
+                      </h3>
+
+                      <span
+                        className={`rounded-full px-2.5 py-1 text-xs font-semibold ${
+                          isPublished
+                            ? 'bg-emerald-50 text-emerald-700'
+                            : 'bg-amber-50 text-amber-700'
+                        }`}
+                      >
+                        {event.status || 'Unknown'}
+                      </span>
+                    </div>
+
+                    <div className="mt-2 flex flex-wrap gap-x-4 gap-y-2 text-xs text-slate-500">
+                      <span className="flex items-center gap-1">
+                        <CalendarDays size={13} />
+                        {formatDate(event.start_time)}
+                      </span>
+
+                      <span className="flex items-center gap-1">
+                        <MapPin size={13} />
+                        {event.venue || event.address || 'Venue not set'}
+                      </span>
+
+                      {event.category && (
+                        <span>{event.category}</span>
+                      )}
+                    </div>
+                  </div>
+
                   <div className="flex flex-wrap items-center gap-2">
-                    <h3 className="font-semibold text-slate-900">
-                      {event.name}
-                    </h3>
+                    {isPublished && (
+                      <button
+                        type="button"
+                        onClick={() => handleShare(event)}
+                        disabled={!hasSlug}
+                        title={
+                          hasSlug
+                            ? 'Copy public event link'
+                            : 'Public slug missing from event data'
+                        }
+                        className="inline-flex items-center gap-1 rounded-lg border border-indigo-200 px-3 py-2 text-sm font-medium text-indigo-700 hover:bg-indigo-50 disabled:cursor-not-allowed disabled:opacity-50"
+                      >
+                        {copiedId === eventId ? (
+                          <Check size={15} />
+                        ) : (
+                          <Copy size={15} />
+                        )}
+                        {copiedId === eventId ? 'Copied' : 'Share link'}
+                      </button>
+                    )}
 
-                    <span
-                      className={`rounded-full px-2.5 py-1 text-xs font-semibold ${
-                        event.status === 'published'
-                          ? 'bg-emerald-50 text-emerald-700'
-                          : 'bg-amber-50 text-amber-700'
-                      }`}
+                    {isPublished && hasSlug && (
+                      <a
+                        href={`/events/${encodeURIComponent(getPublicSlug(event))}`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        title="Open public event page"
+                        className="inline-flex items-center justify-center rounded-lg border border-slate-200 p-2 text-slate-600 hover:bg-slate-50"
+                      >
+                        <ExternalLink size={16} />
+                      </a>
+                    )}
+
+                    <Link
+                      to={`/app/events/${eventId}/studio`}
+                      className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
                     >
-                      {event.status || 'Unknown'}
-                    </span>
-                  </div>
+                      Manage
+                      <ArrowUpRight size={15} />
+                    </Link>
 
-                  <div className="mt-2 flex flex-wrap gap-x-4 gap-y-2 text-xs text-slate-500">
-                    <span className="flex items-center gap-1">
-                      <CalendarDays size={13} />
-                      {formatDate(event.start_time)}
-                    </span>
-
-                    <span className="flex items-center gap-1">
-                      <MapPin size={13} />
-                      {event.venue || event.address || 'Venue not set'}
-                    </span>
-
-                    {event.category && (
-                      <span>{event.category}</span>
-                    )}
+                    <button
+                      type="button"
+                      onClick={() => handleDelete(event)}
+                      disabled={deletingId === eventId}
+                      title="Delete event"
+                      className="inline-flex items-center justify-center rounded-lg border border-red-200 p-2 text-red-600 transition hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-50"
+                    >
+                      {deletingId === eventId ? (
+                        <RefreshCw size={17} className="animate-spin" />
+                      ) : (
+                        <Trash2 size={17} />
+                      )}
+                    </button>
                   </div>
                 </div>
-
-                <div className="flex items-center gap-2">
-                  <Link
-                    to={`/app/events/${event.id}/studio`}
-                    className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
-                  >
-                    Manage
-                    <ArrowUpRight size={15} />
-                  </Link>
-
-                  <button
-                    type="button"
-                    onClick={() => handleDelete(event)}
-                    disabled={deletingId === event.id}
-                    title="Delete event"
-                    className="inline-flex items-center justify-center rounded-lg border border-red-200 p-2 text-red-600 transition hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-50"
-                  >
-                    {deletingId === event.id ? (
-                      <RefreshCw size={17} className="animate-spin" />
-                    ) : (
-                      <Trash2 size={17} />
-                    )}
-                  </button>
-                </div>
-              </div>
-            ))}
+              )
+            })}
           </div>
         ) : (
           <div className="p-8">

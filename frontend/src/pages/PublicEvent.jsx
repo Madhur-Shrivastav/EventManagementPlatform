@@ -7,7 +7,8 @@ import {
   Ticket,
   CheckCircle2,
   Sparkles,
-  RefreshCw
+  RefreshCw,
+  CreditCard
 } from 'lucide-react'
 
 import api, { getErrorMessage } from '../api/client'
@@ -20,6 +21,22 @@ import {
   Spinner,
   Alert
 } from '../components/UI'
+
+function loadRazorpayScript() {
+  return new Promise(resolve => {
+    if (window.Razorpay) {
+      resolve(true)
+      return
+    }
+
+    const script = document.createElement('script')
+    script.src = 'https://checkout.razorpay.com/v1/checkout.js'
+    script.onload = () => resolve(true)
+    script.onerror = () => resolve(false)
+
+    document.body.appendChild(script)
+  })
+}
 
 export default function PublicEvent() {
   const { slug } = useParams()
@@ -40,47 +57,48 @@ export default function PublicEvent() {
   })
 
   const [sending, setSending] = useState(false)
+  const [paymentLoading, setPaymentLoading] = useState(false)
+  const [paymentError, setPaymentError] = useState('')
+  const [verificationPayload, setVerificationPayload] = useState(null)
 
-  
-const fetchEvent = async () => {
-  setLoading(true)
-  setError("")
-  setEvent(null)
-  setTicketCategories([])
-  setTicket("")
+  const fetchEvent = async () => {
+    setLoading(true)
+    setError('')
+    setEvent(null)
+    setTicketCategories([])
+    setTicket('')
 
-  try {
-    const response = await api.get(`/public/events/${slug}`)
-    const data = response.data
+    try {
+      const response = await api.get(`/public/events/${slug}`)
+      const data = response.data
 
-    const eventData = data.event || {}
-    const rawCategories = data.tickets || []
+      const eventData = data.event || {}
+      const rawCategories = data.tickets || []
 
-    const activeCategories = rawCategories
-      .filter(item => item.is_active !== false)
-      .map(item => ({
-        ...item,
-        id: item.id || item.ticket_id,
-        name: item.name || item.ticket_name,
-      }))
+      const activeCategories = rawCategories
+        .filter(item => item.is_active !== false)
+        .map(item => ({
+          ...item,
+          id: item.id || item.ticket_id,
+          name: item.name || item.ticket_name
+        }))
 
-    setEvent({
-      ...eventData,
-      id: eventData.id || eventData.event_id,
-      ticket_categories: activeCategories,
-    })
+      setEvent({
+        ...eventData,
+        id: eventData.id || eventData.event_id,
+        ticket_categories: activeCategories
+      })
 
-    setTicketCategories(activeCategories)
-    setTicket(activeCategories[0]?.id || "")
+      setTicketCategories(activeCategories)
+      setTicket(activeCategories[0]?.id || '')
 
-  } catch (err) {
-    console.error("Failed to load public event:", err)
-    setError(getErrorMessage(err))
-  } finally {
-    setLoading(false)
+    } catch (err) {
+      console.error('Failed to load public event:', err)
+      setError(getErrorMessage(err))
+    } finally {
+      setLoading(false)
+    }
   }
-}
-
 
   useEffect(() => {
     fetchEvent()
@@ -100,6 +118,10 @@ const fetchEvent = async () => {
 
   const categories = ticketCategories
 
+  const selectedTicket = categories.find(
+    category => category.id === ticket
+  )
+
   const updateParticipant = (field, value) => {
     setParticipant(previous => ({
       ...previous,
@@ -112,6 +134,24 @@ const fetchEvent = async () => {
       ...previous,
       [fieldId]: value
     }))
+  }
+
+  const getFieldAnswer = field => {
+    const label = field.label?.trim().toLowerCase()
+
+    if (label === 'full name') {
+      return participant.participant_name
+    }
+
+    if (label === 'email' || label === 'email address') {
+      return participant.email
+    }
+
+    if (label === 'phone' || label === 'phone number') {
+      return participant.phone
+    }
+
+    return answers[field.id] ?? ''
   }
 
   const validateForm = () => {
@@ -136,7 +176,7 @@ const fetchEvent = async () => {
     for (const field of fields) {
       if (!field.is_required) continue
 
-      const value = answers[field.id]
+      const value = getFieldAnswer(field)
 
       if (
         value === undefined ||
@@ -150,12 +190,165 @@ const fetchEvent = async () => {
     return ''
   }
 
-  const submit = async (e) => {
+  // --------------------------------------------------
+  // VERIFY RAZORPAY PAYMENT
+  // --------------------------------------------------
+
+  const verifyPayment = async paymentResponse => {
+    setPaymentLoading(true)
+    setPaymentError('')
+
+    const registrationId =
+      success?.registration_id ||
+      success?.id ||
+      success?.registration?.id
+
+    if (!registrationId) {
+      setPaymentError('Registration ID is missing. Please contact the event organizer.')
+      setPaymentLoading(false)
+      return
+    }
+
+    try {
+      const response = await api.post(
+        '/public/payments/verify',
+        {
+          registration_id: registrationId,
+          razorpay_payment_id: paymentResponse.razorpay_payment_id,
+          razorpay_order_id: paymentResponse.razorpay_order_id,
+          razorpay_signature: paymentResponse.razorpay_signature
+        }
+      )
+
+      setSuccess(previous => ({
+        ...previous,
+        ...response.data,
+        status: 'confirmed',
+        message: response.data.message ||
+          'Payment verified and registration confirmed.'
+      }))
+
+      setVerificationPayload(null)
+      setPaymentError('')
+
+    } catch (err) {
+      console.error('Payment verification failed:', err)
+
+      // Retain the successful checkout response so verification
+      // can be retried without asking the participant to pay again.
+      setVerificationPayload(paymentResponse)
+
+      setPaymentError(
+        'Payment may have succeeded, but confirmation could not be completed. Please retry verification.'
+      )
+    } finally {
+      setPaymentLoading(false)
+    }
+  }
+
+  // --------------------------------------------------
+  // CREATE ORDER AND OPEN RAZORPAY CHECKOUT
+  // --------------------------------------------------
+
+  const startPayment = async () => {
+    if (paymentLoading) return
+
+    const registrationId =
+      success?.registration_id ||
+      success?.id ||
+      success?.registration?.id
+
+    if (!registrationId) {
+      setPaymentError('Registration ID is missing. Please contact the event organizer.')
+      return
+    }
+
+    setPaymentLoading(true)
+    setPaymentError('')
+
+    try {
+      const loaded = await loadRazorpayScript()
+
+      if (!loaded) {
+        throw new Error('Unable to load Razorpay Checkout. Please try again.')
+      }
+
+      const orderResponse = await api.post(
+        '/public/payments/create-order',
+        {
+          registration_id: registrationId
+        }
+      )
+
+      const order = orderResponse.data
+
+      const options = {
+        key: order.key_id,
+        amount: order.amount,
+        currency: order.currency,
+        name: 'Gatherly Events',
+        description: event.name,
+        order_id: order.order_id,
+
+        prefill: {
+          name: participant.participant_name,
+          email: participant.email,
+          contact: participant.phone
+        },
+
+        notes: {
+          registration_id: registrationId
+        },
+
+        theme: {
+          color: '#4f46e5'
+        },
+
+        handler: async function (paymentResponse) {
+          await verifyPayment(paymentResponse)
+        },
+
+        modal: {
+          ondismiss: function () {
+            setPaymentLoading(false)
+            setPaymentError(
+              'Payment was not completed. Your registration is still pending. You can try again.'
+            )
+          }
+        }
+      }
+
+      const checkout = new window.Razorpay(options)
+
+      checkout.on('payment.failed', function (response) {
+        setPaymentLoading(false)
+
+        setPaymentError(
+          response.error?.description ||
+          'Payment failed. Your registration is still pending. Please try again.'
+        )
+      })
+
+      checkout.open()
+
+    } catch (err) {
+      console.error('Unable to start payment:', err)
+      setPaymentError(getErrorMessage(err))
+      setPaymentLoading(false)
+    }
+  }
+
+  // --------------------------------------------------
+  // SUBMIT REGISTRATION
+  // --------------------------------------------------
+
+  const submit = async e => {
     e.preventDefault()
 
     if (sending || success) return
 
     setError('')
+    setPaymentError('')
 
     const validationError = validateForm()
 
@@ -173,24 +366,10 @@ const fetchEvent = async () => {
         email: participant.email.trim(),
         phone: participant.phone.trim() || null,
 
-       answers: fields.map(field => {
-  const label = field.label?.trim().toLowerCase()
-
-  let answer = answers[field.id] ?? ''
-
-  if (label === 'full name') {
-    answer = participant.participant_name.trim()
-  } else if (label === 'email' || label === 'email address') {
-    answer = participant.email.trim()
-  } else if (label === 'phone' || label === 'phone number') {
-    answer = participant.phone.trim()
-  }
-
-  return {
-    field_id: field.id,
-    answer
-  }
-})
+        answers: fields.map(field => ({
+          field_id: field.id,
+          answer: getFieldAnswer(field)
+        }))
       }
 
       const response = await api.post(
@@ -198,13 +377,26 @@ const fetchEvent = async () => {
         payload
       )
 
-      setSuccess(response.data)
+      const registration = response.data
+      setSuccess(registration)
+
+      // Paid registrations start as pending.
+      // Free registrations are already confirmed by the backend.
+      if (registration.status === 'pending') {
+        await startPayment()
+      }
+
     } catch (err) {
+      console.error('Registration failed:', err)
       setError(getErrorMessage(err))
     } finally {
       setSending(false)
     }
   }
+
+  // --------------------------------------------------
+  // LOADING
+  // --------------------------------------------------
 
   if (loading) {
     return (
@@ -213,6 +405,10 @@ const fetchEvent = async () => {
       </div>
     )
   }
+
+  // --------------------------------------------------
+  // EVENT NOT FOUND
+  // --------------------------------------------------
 
   if (!event) {
     return (
@@ -233,6 +429,10 @@ const fetchEvent = async () => {
     )
   }
 
+  // --------------------------------------------------
+  // REGISTRATION SUCCESS / PAYMENT SCREEN
+  // --------------------------------------------------
+
   if (success) {
     const registrationNumber =
       success.registration_number ||
@@ -242,47 +442,137 @@ const fetchEvent = async () => {
 
     return (
       <div className="grid min-h-screen place-items-center bg-slate-50 p-6">
-        <div className="w-full max-w-lg rounded-3xl bg-white p-10 text-center shadow-soft">
-          <div className="mx-auto grid h-16 w-16 place-items-center rounded-full bg-emerald-50 text-emerald-600">
-            <CheckCircle2 size={34} />
+        <div className="w-full max-w-lg rounded-3xl bg-white p-8 text-center shadow-soft sm:p-10">
+
+          <div className={`mx-auto grid h-16 w-16 place-items-center rounded-full ${
+            isPending
+              ? 'bg-amber-50 text-amber-600'
+              : 'bg-emerald-50 text-emerald-600'
+          }`}>
+            {isPending
+              ? <CreditCard size={32} />
+              : <CheckCircle2 size={34} />
+            }
           </div>
 
           <h1 className="mt-5 text-2xl font-bold">
             {isPending
-              ? 'Registration received!'
-              : 'Registration confirmed!'}
+              ? 'Complete your payment'
+              : 'Registration confirmed!'
+            }
           </h1>
 
           <p className="mt-2 text-sm text-slate-500">
             {isPending
-              ? 'Your registration has been received. Payment is still pending.'
-              : 'Your registration has been submitted successfully.'}
+              ? 'Your registration has been received. Complete payment to confirm your booking.'
+              : 'Your payment and registration have been successfully confirmed.'
+            }
           </p>
 
-          <div className="mt-5 rounded-xl bg-slate-50 p-4 text-sm">
-            <p className="text-slate-500">
-              Registration number
-            </p>
+          <div className="mt-5 space-y-3 rounded-xl bg-slate-50 p-4 text-sm">
 
-            <strong className="mt-1 block">
-              {registrationNumber || 'Please check your registration details'}
-            </strong>
+            <div>
+              <p className="text-slate-500">
+                Registration number
+              </p>
+
+              <strong className="mt-1 block">
+                {registrationNumber || 'Please check your registration details'}
+              </strong>
+            </div>
+
+            {selectedTicket && (
+              <div>
+                <p className="text-slate-500">
+                  Ticket
+                </p>
+
+                <strong className="mt-1 block">
+                  {selectedTicket.name}
+                </strong>
+              </div>
+            )}
+
+            {selectedTicket && (
+              <div>
+                <p className="text-slate-500">
+                  Amount
+                </p>
+
+                <strong className="mt-1 block">
+                  ₹{Number(selectedTicket.price).toFixed(2)}
+                </strong>
+              </div>
+            )}
+
+            <div>
+              <p className="text-slate-500">
+                Registration status
+              </p>
+
+              <strong className={`mt-1 inline-block ${
+                isPending ? 'text-amber-600' : 'text-emerald-600'
+              }`}>
+                {isPending ? 'Payment pending' : 'Confirmed'}
+              </strong>
+            </div>
+
           </div>
 
-          {success.message && (
-            <p className="mt-4 text-sm text-slate-500">
+          {paymentError && (
+            <div className="mt-5 text-left">
+              <Alert>{paymentError}</Alert>
+            </div>
+          )}
+
+          {isPending && (
+            <div className="mt-6 space-y-3">
+
+              {verificationPayload ? (
+                <Button
+                  type="button"
+                  onClick={() => verifyPayment(verificationPayload)}
+                  loading={paymentLoading}
+                  disabled={paymentLoading}
+                  className="w-full"
+                >
+                  <RefreshCw size={16} />
+                  Retry payment verification
+                </Button>
+              ) : (
+                <Button
+                  type="button"
+                  onClick={startPayment}
+                  loading={paymentLoading}
+                  disabled={paymentLoading}
+                  className="w-full"
+                >
+                  <CreditCard size={17} />
+                  {paymentLoading ? 'Processing...' : 'Pay now'}
+                </Button>
+              )}
+
+              <p className="text-xs text-slate-400">
+                Your registration will be confirmed only after successful payment verification.
+              </p>
+
+            </div>
+          )}
+
+          {!isPending && success.message && (
+            <p className="mt-5 text-sm text-emerald-700">
               {success.message}
             </p>
           )}
 
-          <p className="mt-5 text-xs text-slate-400">
-            If an email address was provided, a confirmation or
-            registration notification may also be sent.
-          </p>
         </div>
       </div>
     )
   }
+
+  // --------------------------------------------------
+  // PUBLIC EVENT PAGE
+  // --------------------------------------------------
 
   return (
     <div className="min-h-screen bg-slate-50">
@@ -413,10 +703,7 @@ const fetchEvent = async () => {
                 required
                 value={participant.participant_name}
                 onChange={e =>
-                  updateParticipant(
-                    'participant_name',
-                    e.target.value
-                  )
+                  updateParticipant('participant_name', e.target.value)
                 }
               />
 
@@ -511,7 +798,10 @@ const fetchEvent = async () => {
               >
                 {sending
                   ? 'Submitting registration...'
-                  : 'Complete registration'}
+                  : selectedTicket && Number(selectedTicket.price) > 0
+                    ? `Register & Pay ₹${selectedTicket.price}`
+                    : 'Complete registration'
+                }
               </Button>
 
               <p className="text-center text-xs text-slate-400">
