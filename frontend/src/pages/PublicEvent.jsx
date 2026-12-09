@@ -173,11 +173,24 @@ const fetchEvent = async () => {
         email: participant.email.trim(),
         phone: participant.phone.trim() || null,
 
-        // Important: SQL expects field_id, not form_field_id.
-        answers: fields.map(field => ({
-          field_id: field.id,
-          answer: answers[field.id] ?? ''
-        }))
+       answers: fields.map(field => {
+  const label = field.label?.trim().toLowerCase()
+
+  let answer = answers[field.id] ?? ''
+
+  if (label === 'full name') {
+    answer = participant.participant_name.trim()
+  } else if (label === 'email' || label === 'email address') {
+    answer = participant.email.trim()
+  } else if (label === 'phone' || label === 'phone number') {
+    answer = participant.phone.trim()
+  }
+
+  return {
+    field_id: field.id,
+    answer
+  }
+})
       }
 
       const response = await api.post(
