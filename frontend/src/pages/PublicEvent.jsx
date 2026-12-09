@@ -30,6 +30,7 @@ export default function PublicEvent() {
   const [success, setSuccess] = useState(null)
 
   const [ticket, setTicket] = useState('')
+  const [ticketCategories, setTicketCategories] = useState([])
   const [answers, setAnswers] = useState({})
 
   const [participant, setParticipant] = useState({
@@ -43,6 +44,9 @@ export default function PublicEvent() {
   const fetchEvent = async () => {
   setLoading(true)
   setError("")
+  setEvent(null)
+  setTicketCategories([])
+  setTicket("")
 
   try {
     const response = await api.get(`/public/events/${slug}`)
@@ -55,17 +59,9 @@ export default function PublicEvent() {
         : null
 
     let eventData
-    let categories
+    let categories = []
 
     if (rows) {
-      eventData = {
-  id: rows[0]?.event_id,
-  name: rows[0]?.event_name,
-  slug: rows[0]?.slug,
-  status: rows[0]?.event_status,
-  ticket_categories: categories,
-}
-
       categories = rows.map(ticket => ({
         id: ticket.ticket_id,
         name: ticket.ticket_name,
@@ -75,6 +71,14 @@ export default function PublicEvent() {
         registration_start: ticket.registration_start,
         registration_end: ticket.registration_end,
       }))
+
+      eventData = {
+        id: rows[0]?.event_id,
+        name: rows[0]?.event_name,
+        slug: rows[0]?.slug,
+        status: rows[0]?.event_status,
+        ticket_categories: categories,
+      }
     } else {
       eventData = data.event || data
 
@@ -88,15 +92,16 @@ export default function PublicEvent() {
       }))
     }
 
-    setEvent(eventData)
-    setTicketCategories(categories.filter(ticket => ticket.is_active !== false))
+    const activeCategories = categories.filter(
+      item => item.is_active !== false
+    )
 
-    if (categories.length > 0) {
-      setTicket(categories.find(t => t.is_active !== false)?.id || "")
-    } else {
-      setTicket("")
-    }
+    setEvent(eventData)
+    setTicketCategories(activeCategories)
+    setTicket(activeCategories[0]?.id || "")
+
   } catch (err) {
+    console.error("Failed to load public event:", err)
     setError(getErrorMessage(err))
   } finally {
     setLoading(false)
