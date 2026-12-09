@@ -1,31 +1,11 @@
-import { Navigate, Route, Routes } from "react-router-dom";
-import Layout from "./components/Layout";
-import Dashboard from "./pages/Dashboard";
-import Events from "./pages/Events";
-import EventStudio from "./pages/EventStudio";
-import Attendees from "./pages/Attendees";
-import PublicEvent from "./pages/PublicEvent";
-import Placeholder from "./pages/Placeholder";
-import { Login, Signup } from "./pages/Auth";
-
-function ProtectedLayout() {
-  return localStorage.getItem("demo_session") === "true" ? <Layout/> : <Navigate to="/login" replace/>;
-}
-
-export default function App() {
-  return <Routes>
-    <Route path="/login" element={<Login/>}/>
-    <Route path="/signup" element={<Signup/>}/>
-    <Route path="/event/:slug" element={<PublicEvent/>}/>
-    <Route element={<ProtectedLayout/>}>
-      <Route path="/" element={<Dashboard/>}/>
-      <Route path="/events" element={<Events/>}/>
-      <Route path="/events/new" element={<EventStudio/>}/>
-      <Route path="/events/:id" element={<EventStudio/>}/>
-      <Route path="/attendees" element={<Attendees/>}/>
-      <Route path="/analytics" element={<Placeholder title="Analytics"/>}/>
-      <Route path="/settings" element={<Placeholder title="Workspace settings"/>}/>
-    </Route>
-    <Route path="*" element={<Navigate to="/login" replace/>}/>
-  </Routes>;
-}
+import { Navigate, Route, Routes } from 'react-router-dom'
+import { useAuth } from './auth/AuthContext'
+import Layout from './components/Layout'
+import Auth from './pages/Auth'
+import Dashboard from './pages/Dashboard'
+import Events from './pages/Events'
+import EventStudio from './pages/EventStudio'
+import Attendees from './pages/Attendees'
+import PublicEvent from './pages/PublicEvent'
+function Protected(){const {isAuthenticated}=useAuth();return isAuthenticated?<Layout/>:<Navigate to="/auth" replace/>}
+export default function App(){return <Routes><Route path="/" element={<Navigate to="/app" replace/>}/><Route path="/auth" element={<Auth/>}/><Route path="/event/:slug" element={<PublicEvent/>}/><Route path="/app" element={<Protected/>}><Route index element={<Dashboard/>}/><Route path="events" element={<Events/>}/><Route path="events/new" element={<EventStudio/>}/><Route path="events/:eventId/studio" element={<EventStudio/>}/><Route path="attendees" element={<Attendees/>}/></Route><Route path="*" element={<Navigate to="/app" replace/>}/></Routes>}

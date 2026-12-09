@@ -1,68 +1,15 @@
-import { useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
-import { ArrowRight, CalendarDays, Eye, EyeOff, LockKeyhole, Mail, Building2, Phone } from "lucide-react";
+import { useState } from 'react'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
+import { CalendarDays, ArrowRight, Sparkles } from 'lucide-react'
+import { useAuth } from '../auth/AuthContext'
+import { Button, Field, Alert } from '../components/UI'
+import { getErrorMessage } from '../api/client'
 
-function AuthShell({ children, eyebrow, title, subtitle, footer }) {
-  return <div className="min-h-screen bg-[#f7f8fc] lg:grid lg:grid-cols-[1.05fr_.95fr]">
-    <section className="relative hidden overflow-hidden bg-[#111827] p-12 text-white lg:flex lg:flex-col lg:justify-between">
-      <div className="absolute -right-32 -top-28 h-96 w-96 rounded-full bg-violet-600/20 blur-3xl"/>
-      <div className="absolute -bottom-40 -left-20 h-96 w-96 rounded-full bg-indigo-500/20 blur-3xl"/>
-      <Link to="/" className="relative z-10 flex items-center gap-3"><div className="brand-mark"><CalendarDays size={20}/></div><span className="text-xl font-bold">gather<span className="text-violet-400">.</span></span></Link>
-      <div className="relative z-10 max-w-lg"><span className="rounded-full border border-white/15 bg-white/5 px-3 py-1.5 text-xs text-violet-200">Events, made memorable</span><h1 className="mt-7 text-5xl font-bold leading-tight tracking-tight">Bring people together. <span className="text-violet-300">Make it matter.</span></h1><p className="mt-5 max-w-md text-base leading-7 text-slate-300">One simple workspace to create beautiful event pages, manage registrations and grow your community.</p><div className="mt-10 grid grid-cols-2 gap-3"><div className="rounded-2xl border border-white/10 bg-white/5 p-4"><p className="text-2xl font-bold">All-in-one</p><p className="mt-1 text-xs text-slate-400">Event management</p></div><div className="rounded-2xl border border-white/10 bg-white/5 p-4"><p className="text-2xl font-bold">Simple</p><p className="mt-1 text-xs text-slate-400">Attendee experience</p></div></div></div>
-      <p className="relative z-10 text-xs text-slate-500">© 2026 Gather. All rights reserved.</p>
-    </section>
-    <section className="flex min-h-screen items-center justify-center px-5 py-10">
-      <div className="w-full max-w-md">
-        <Link to="/" className="mb-10 flex items-center justify-center gap-2 lg:hidden"><div className="brand-mark"><CalendarDays size={18}/></div><span className="text-xl font-bold text-slate-900">gather<span className="text-violet-600">.</span></span></Link>
-        <div className="mb-8"><p className="text-xs font-bold uppercase tracking-[.18em] text-violet-600">{eyebrow}</p><h2 className="mt-2 text-3xl font-bold tracking-tight text-slate-900">{title}</h2><p className="mt-2 text-sm leading-6 text-slate-500">{subtitle}</p></div>
-        {children}
-        <div className="mt-8 text-center text-xs text-slate-400">{footer}</div>
-      </div>
-    </section>
-  </div>;
-}
-
-function TextField({label,icon:Icon,...props}) {
-  return <label className="block"><span className="mb-2 block text-xs font-semibold text-slate-600">{label}</span><div className="relative"><Icon size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"/><input className="field pl-10" {...props}/></div></label>;
-}
-
-export function Login() {
-  const [show,setShow]=useState(false);
-  const [email,setEmail]=useState("");
-  const [password,setPassword]=useState("");
-  const [error,setError]=useState("");
-  const navigate=useNavigate();
-  const submit=e=>{e.preventDefault();setError("");if(!email||!password){setError("Enter your email and password.");return;}localStorage.setItem("demo_session","true");navigate("/");};
-  return <AuthShell eyebrow="Welcome back" title="Sign in to your workspace" subtitle="Enter your details to access your events and registrations." footer={<>Don't have an account? <Link className="font-semibold text-violet-700" to="/signup">Create an account</Link></>}>
-    <form onSubmit={submit} className="space-y-5">
-      <TextField label="Work email" icon={Mail} type="email" placeholder="you@organization.com" value={email} onChange={e=>setEmail(e.target.value)} required/>
-      <label className="block"><span className="mb-2 block text-xs font-semibold text-slate-600">Password</span><div className="relative"><LockKeyhole size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"/><input className="field pl-10 pr-11" type={show?"text":"password"} placeholder="Enter your password" value={password} onChange={e=>setPassword(e.target.value)} required/><button type="button" onClick={()=>setShow(!show)} className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400">{show?<EyeOff size={16}/>:<Eye size={16}/>}</button></div></label>
-      <div className="flex items-center justify-between"><label className="flex items-center gap-2 text-xs text-slate-500"><input type="checkbox"/>Remember me</label><button type="button" className="text-xs font-semibold text-violet-700">Forgot password?</button></div>
-      {error&&<p className="text-xs text-rose-600">{error}</p>}
-      <button className="primary-btn w-full justify-center py-3">Sign in <ArrowRight size={15}/></button>
-      <p className="text-center text-[11px] leading-5 text-slate-400">Demo UI only. Authentication will be connected to FastAPI.</p>
-    </form>
-  </AuthShell>;
-}
-
-export function Signup() {
-  const [show,setShow]=useState(false);
-  const [form,setForm]=useState({organization:"",name:"",email:"",phone:"",password:"",description:""});
-  const [error,setError]=useState("");
-  const navigate=useNavigate();
-  const update=(k,v)=>setForm(p=>({...p,[k]:v}));
-  const submit=e=>{e.preventDefault();if(form.password.length<8){setError("Use a password with at least 8 characters.");return;}setError("");localStorage.setItem("demo_session","true");localStorage.setItem("demo_org",form.organization);navigate("/");};
-  return <AuthShell eyebrow="Get started" title="Create your organization" subtitle="Set up your workspace and start creating events." footer={<>Already have an account? <Link className="font-semibold text-violet-700" to="/login">Sign in</Link></>}>
-    <form onSubmit={submit} className="space-y-4">
-      <TextField label="Organization name" icon={Building2} placeholder="Your organization" value={form.organization} onChange={e=>update("organization",e.target.value)} required/>
-      <TextField label="Contact person" icon={Building2} placeholder="Full name" value={form.name} onChange={e=>update("name",e.target.value)} required/>
-      <TextField label="Organization email" icon={Mail} type="email" placeholder="you@organization.com" value={form.email} onChange={e=>update("email",e.target.value)} required/>
-      <TextField label="Phone number" icon={Phone} type="tel" placeholder="+91 98765 43210" value={form.phone} onChange={e=>update("phone",e.target.value)} required/>
-      <label className="block"><span className="mb-2 block text-xs font-semibold text-slate-600">Password</span><div className="relative"><LockKeyhole size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"/><input className="field pl-10 pr-11" type={show?"text":"password"} placeholder="At least 8 characters" value={form.password} onChange={e=>update("password",e.target.value)} required/><button type="button" onClick={()=>setShow(!show)} className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400">{show?<EyeOff size={16}/>:<Eye size={16}/>}</button></div></label>
-      <label className="block"><span className="mb-2 block text-xs font-semibold text-slate-600">Organization description <span className="font-normal text-slate-400">(optional)</span></span><textarea className="field" rows="2" placeholder="Tell attendees about your organization..." value={form.description} onChange={e=>update("description",e.target.value)}/></label>
-      {error&&<p className="text-xs text-rose-600">{error}</p>}
-      <button className="primary-btn w-full justify-center py-3">Create workspace <ArrowRight size={15}/></button>
-      <p className="text-center text-[11px] leading-5 text-slate-400">By creating an account, you agree to our Terms and Privacy Policy.</p>
-    </form>
-  </AuthShell>;
+export default function Auth() {
+  const [params]=useSearchParams(); const [mode,setMode]=useState(params.get('mode')==='signup'?'signup':'login')
+  const [form,setForm]=useState({organization_name:'',full_name:'',email:'',password:''}); const [error,setError]=useState(''); const [loading,setLoading]=useState(false)
+  const {login,signup}=useAuth(); const navigate=useNavigate()
+  const change=e=>setForm({...form,[e.target.name]:e.target.value})
+  const submit=async e=>{e.preventDefault();setError('');setLoading(true);try{if(mode==='signup'){await signup(form);await login({email:form.email,password:form.password})}else await login({email:form.email,password:form.password});navigate('/app')}catch(err){setError(getErrorMessage(err))}finally{setLoading(false)}}
+  return <div className="grid min-h-screen bg-white lg:grid-cols-2"><section className="relative hidden overflow-hidden bg-slate-950 p-12 text-white lg:flex lg:flex-col lg:justify-between"><div className="absolute -right-24 -top-24 h-96 w-96 rounded-full bg-indigo-600/30 blur-3xl"/><div className="absolute -bottom-20 -left-20 h-96 w-96 rounded-full bg-violet-600/20 blur-3xl"/><div className="relative flex items-center gap-3"><div className="grid h-10 w-10 place-items-center rounded-xl bg-indigo-500"><Sparkles/></div><span className="text-xl font-bold">Gatherly</span></div><div className="relative max-w-lg"><span className="rounded-full border border-white/20 bg-white/10 px-3 py-1 text-xs font-semibold text-indigo-200">EVENTS, MADE EFFORTLESS</span><h1 className="mt-7 text-5xl font-bold leading-tight tracking-tight">Bring people together. Make it memorable.</h1><p className="mt-5 text-lg leading-8 text-slate-300">Create beautiful event pages, manage registrations and keep every attendee in sync.</p><div className="mt-10 flex items-center gap-3 text-sm text-slate-300"><CalendarDays size={18}/> One workspace for every event</div></div><p className="relative text-xs text-slate-500">© {new Date().getFullYear()} Gatherly</p></section><section className="flex items-center justify-center px-5 py-12"><div className="w-full max-w-md"><div className="mb-10 flex items-center gap-2 lg:hidden"><div className="grid h-9 w-9 place-items-center rounded-xl bg-brand-600 text-white"><Sparkles size={18}/></div><span className="text-lg font-bold">Gatherly</span></div><p className="text-sm font-semibold text-brand-600">YOUR EVENT WORKSPACE</p><h2 className="mt-2 text-3xl font-bold tracking-tight text-slate-900">{mode==='login'?'Welcome back':'Create your workspace'}</h2><p className="mt-2 text-sm text-slate-500">{mode==='login'?'Sign in to manage your events.':'Get started with your organization account.'}</p>{params.get('expired')&&<div className="mt-5"><Alert>Your session expired. Please sign in again.</Alert></div>}{error&&<div className="mt-5"><Alert>{error}</Alert></div>}<form onSubmit={submit} className="mt-8 space-y-5">{mode==='signup'&&<><Field label="Organization name" name="organization_name" value={form.organization_name} onChange={change} placeholder="Acme Events" required/><Field label="Your full name" name="full_name" value={form.full_name} onChange={change} placeholder="Alex Morgan" required/></>}<Field label="Work email" name="email" type="email" value={form.email} onChange={change} placeholder="you@company.com" required/><Field label="Password" name="password" type="password" value={form.password} onChange={change} placeholder="Enter your password" required minLength={6}/><Button type="submit" loading={loading} className="w-full py-3">{mode==='login'?'Sign in':'Create account'}<ArrowRight size={17}/></Button></form><p className="mt-7 text-center text-sm text-slate-500">{mode==='login'?"Don't have an account?":"Already have an account?"} <button onClick={()=>{setMode(mode==='login'?'signup':'login');setError('')}} className="font-semibold text-brand-600 hover:text-brand-700">{mode==='login'?'Create one':'Sign in'}</button></p><Link to="/" className="mt-8 block text-center text-xs text-slate-400">Back to event platform</Link></div></section></div>
 }
