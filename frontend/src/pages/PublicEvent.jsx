@@ -41,7 +41,8 @@ export default function PublicEvent() {
 
   const [sending, setSending] = useState(false)
 
-  const fetchEvent = async () => {
+  
+const fetchEvent = async () => {
   setLoading(true)
   setError("")
   setEvent(null)
@@ -52,51 +53,23 @@ export default function PublicEvent() {
     const response = await api.get(`/public/events/${slug}`)
     const data = response.data
 
-    const rows = Array.isArray(data)
-      ? data
-      : Array.isArray(data.event)
-        ? data.event
-        : null
+    const eventData = data.event || {}
+    const rawCategories = data.tickets || []
 
-    let eventData
-    let categories = []
-
-    if (rows) {
-      categories = rows.map(ticket => ({
-        id: ticket.ticket_id,
-        name: ticket.ticket_name,
-        price: ticket.price,
-        capacity: ticket.capacity,
-        is_active: ticket.is_active,
-        registration_start: ticket.registration_start,
-        registration_end: ticket.registration_end,
+    const activeCategories = rawCategories
+      .filter(item => item.is_active !== false)
+      .map(item => ({
+        ...item,
+        id: item.id || item.ticket_id,
+        name: item.name || item.ticket_name,
       }))
 
-      eventData = {
-        id: rows[0]?.event_id,
-        name: rows[0]?.event_name,
-        slug: rows[0]?.slug,
-        status: rows[0]?.event_status,
-        ticket_categories: categories,
-      }
-    } else {
-      eventData = data.event || data
+    setEvent({
+      ...eventData,
+      id: eventData.id || eventData.event_id,
+      ticket_categories: activeCategories,
+    })
 
-      const rawCategories =
-        eventData.ticket_categories || eventData.tickets || []
-
-      categories = rawCategories.map(ticket => ({
-        ...ticket,
-        id: ticket.id || ticket.ticket_id,
-        name: ticket.name || ticket.ticket_name,
-      }))
-    }
-
-    const activeCategories = categories.filter(
-      item => item.is_active !== false
-    )
-
-    setEvent(eventData)
     setTicketCategories(activeCategories)
     setTicket(activeCategories[0]?.id || "")
 
@@ -107,6 +80,7 @@ export default function PublicEvent() {
     setLoading(false)
   }
 }
+
 
   useEffect(() => {
     fetchEvent()
