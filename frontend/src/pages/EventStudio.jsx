@@ -123,6 +123,9 @@ export default function EventStudio() {
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
+  const [bannerFile, setBannerFile] = useState(null)
+  const [bannerUrl, setBannerUrl] = useState('')
+  const [bannerUploading, setBannerUploading] = useState(false)
 
   // Load existing event configuration
   useEffect(() => {
@@ -147,6 +150,7 @@ export default function EventStudio() {
           start_time: eventData.start_time?.slice(0, 16) || '',
           end_time: eventData.end_time?.slice(0, 16) || ''
         })
+        setBannerUrl(eventData.banner_url || '')
 
         setPage(b.data.page || b.data)
         setForm(c.data.form || c.data)
@@ -214,6 +218,83 @@ return newEventId;
     await api.patch(`/events/${eventId}`, payload)
 
     return eventId
+  }
+
+  // Upload an event banner directly to private S3 using a presigned URL.
+  const uploadBanner = async () => {
+    if (!eventId) {
+      throw new Error('Save the event details before uploading a banner.')
+    }
+
+    if (!bannerFile) {
+      throw new Error('Please choose an image first.')
+    }
+
+    const allowedTypes = ['image/jpeg', 'image/png', 'image/webp']
+    if (!allowedTypes.includes(bannerFile.type)) {
+      setError('Choose a JPEG, PNG or WebP image.')
+      return
+    }
+
+    if (bannerFile.size <= 0 || bannerFile.size > 5 * 1024 * 1024) {
+      setError('The banner image must be between 1 byte and 5 MB.')
+      return
+    }
+
+    setBannerUploading(true)
+    setError('')
+    setNotice('')
+
+    try {
+      const { data: uploadData } = await api.post(
+        `/events/${eventId}/banner/upload-url`,
+        {
+          content_type: bannerFile.type,
+          file_size: bannerFile.size
+        }
+      )
+
+      if (!uploadData?.upload_url || !uploadData?.s3_key) {
+        throw new Error('The server did not return a valid S3 upload URL.')
+      }
+
+      // Do not use the authenticated API client for S3: the user's JWT
+      // must not be forwarded to the presigned S3 URL.
+      const s3Response = await fetch(uploadData.upload_url, {
+        method: 'PUT',
+        headers: { 'Content-Type': bannerFile.type },
+        body: bannerFile
+      })
+
+      if (!s3Response.ok) {
+        throw new Error(`S3 upload failed with status ${s3Response.status}.`)
+      }
+
+      const { data: confirmData } = await api.post(
+        `/events/${eventId}/banner/confirm`,
+        { s3_key: uploadData.s3_key }
+      )
+
+      if (!confirmData?.success || !confirmData?.banner_url) {
+        throw new Error('The image uploaded, but the event banner could not be confirmed.')
+      }
+
+      setBannerUrl(confirmData.banner_url)
+      setEvent(current => ({
+        ...current,
+        banner_s3_key: confirmData.s3_key
+      }))
+      setBannerFile(null)
+
+      const fileInput = document.getElementById('event-banner-file')
+      if (fileInput) fileInput.value = ''
+
+      setNotice('Event banner uploaded successfully.')
+    } catch (e) {
+      setError(getErrorMessage(e))
+    } finally {
+      setBannerUploading(false)
+    }
   }
 
   // Save landing page
@@ -520,6 +601,53 @@ return newEventId;
                 placeholder="Tell attendees what this event is about..."
                 className="sm:col-span-2"
               />
+
+              <div className="sm:col-span-2 rounded-xl border border-slate-200 p-4">
+                <h3 className="font-semibold text-slate-900">Event banner</h3>
+                <p className="mt-1 text-sm text-slate-500">
+                  Upload a JPEG, PNG or WebP image (maximum 5 MB).
+                  Save the event first before uploading its banner.
+                </p>
+
+                {bannerUrl && (
+                  <img
+                    src={bannerUrl}
+                    alt="Event banner preview"
+                    className="mt-4 max-h-64 w-full rounded-lg object-cover"
+                  />
+                )}
+
+                <div className="mt-4 flex flex-col gap-3 sm:flex-row sm:items-center">
+                  <input
+                    id="event-banner-file"
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp"
+                    disabled={isNew || bannerUploading || saving}
+                    onChange={e => setBannerFile(e.target.files?.[0] || null)}
+                    className="block w-full text-sm text-slate-600 file:mr-3 file:rounded-lg file:border-0 file:bg-slate-100 file:px-4 file:py-2 file:font-medium file:text-slate-700 hover:file:bg-slate-200 disabled:opacity-50"
+                  />
+                  <Button
+                    type="button"
+                    onClick={uploadBanner}
+                    disabled={isNew || !bannerFile || bannerUploading || saving}
+                    loading={bannerUploading}
+                  >
+                    Upload banner
+                  </Button>
+                </div>
+
+                {isNew && (
+                  <p className="mt-2 text-xs text-amber-700">
+                    Complete the event details and click Next first. You can
+                    upload the banner after the event has been created.
+                  </p>
+                )}
+                {bannerFile && (
+                  <p className="mt-2 text-xs text-slate-500">
+                    Selected: {bannerFile.name}
+                  </p>
+                )}
+              </div>
             </div>
           </section>
         )}
