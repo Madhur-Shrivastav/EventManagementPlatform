@@ -86,6 +86,18 @@ export default function PublicEvent() {
       setEvent({
         ...eventData,
         id: eventData.id || eventData.event_id,
+        // get_public_event returns page and form beside event.
+        // Preserve them so dynamic registration fields (e.g. PAN) render.
+        page: data.page || eventData.page || null,
+        form: data.form || eventData.form || null,
+        registration_form:
+          data.registration_form || eventData.registration_form || null,
+        // Also support APIs that return the fields array directly.
+        fields:
+          data.form?.fields ||
+          data.registration_form?.fields ||
+          eventData.fields ||
+          [],
         ticket_categories: activeCategories
       })
 
@@ -104,11 +116,31 @@ export default function PublicEvent() {
     fetchEvent()
   }, [slug])
 
-  const fields =
-    event?.registration_form?.fields ||
-    event?.form?.fields ||
-    event?.fields ||
-    []
+  const allFields =
+  event?.registration_form?.fields ||
+  event?.form?.fields ||
+  event?.fields ||
+  []
+
+const standardFields = [
+  'name',
+  'full name',
+  'participant name',
+  'email',
+  'email address',
+  'phone',
+  'phone number'
+]
+
+const normalizeLabel = label =>
+  (label || '')
+    .toLowerCase()
+    .trim()
+    .replace(/\s+/g, ' ')
+
+const fields = allFields.filter(field =>
+  !standardFields.includes(normalizeLabel(field.label))
+)
 
   const sections = (
     event?.page?.sections ||
@@ -194,14 +226,12 @@ export default function PublicEvent() {
   // VERIFY RAZORPAY PAYMENT
   // --------------------------------------------------
 
-  const verifyPayment = async paymentResponse => {
+  const verifyPayment = async (paymentResponse, registrationOverride = null) => {
     setPaymentLoading(true)
     setPaymentError('')
 
-    const registrationId =
-      success?.registration_id ||
-      success?.id ||
-      success?.registration?.id
+    const registration = registrationOverride || success
+    const registrationId = registration?.registration_id || registration?.id
 
     if (!registrationId) {
       setPaymentError('Registration ID is missing. Please contact the event organizer.')
@@ -221,7 +251,7 @@ export default function PublicEvent() {
       )
 
       setSuccess(previous => ({
-        ...previous,
+        ...(previous || registration),
         ...response.data,
         status: 'confirmed',
         message: response.data.message ||
@@ -250,13 +280,11 @@ export default function PublicEvent() {
   // CREATE ORDER AND OPEN RAZORPAY CHECKOUT
   // --------------------------------------------------
 
-  const startPayment = async () => {
+  const startPayment = async (registrationOverride = null) => {
     if (paymentLoading) return
 
-    const registrationId =
-      success?.registration_id ||
-      success?.id ||
-      success?.registration?.id
+    const registration = registrationOverride || success
+    const registrationId = registration?.registration_id || registration?.id
 
     if (!registrationId) {
       setPaymentError('Registration ID is missing. Please contact the event organizer.')
@@ -305,7 +333,7 @@ export default function PublicEvent() {
         },
 
         handler: async function (paymentResponse) {
-          await verifyPayment(paymentResponse)
+          await verifyPayment(paymentResponse, registration)
         },
 
         modal: {
@@ -333,8 +361,15 @@ export default function PublicEvent() {
 
     } catch (err) {
       console.error('Unable to start payment:', err)
+      const statusCode = err.response?.status
       setPaymentError(getErrorMessage(err))
       setPaymentLoading(false)
+
+      if (statusCode === 410) {
+        // Keep participant details and answers in state so they can submit again.
+        setSuccess(null)
+        setError('Your 15-minute ticket reservation expired. Submit the form again to create a fresh reservation.')
+      }
     }
   }
 
@@ -383,7 +418,7 @@ export default function PublicEvent() {
       // Paid registrations start as pending.
       // Free registrations are already confirmed by the backend.
       if (registration.status === 'pending') {
-        await startPayment()
+        await startPayment(registration)
       }
 
     } catch (err) {
@@ -592,6 +627,14 @@ export default function PublicEvent() {
       <main className="mx-auto max-w-6xl px-5 py-8">
 
         <section className="overflow-hidden rounded-3xl bg-slate-950 px-7 py-14 text-white sm:px-12">
+
+          {event.banner_s3_key && import.meta.env.VITE_CLOUDFRONT_URL && (
+            <img
+              src={`${import.meta.env.VITE_CLOUDFRONT_URL.replace(/\/$/, '')}/${event.banner_s3_key}`}
+              alt={`${event.name} banner`}
+              className="mb-8 max-h-96 w-full rounded-2xl object-cover"
+            />
+          )}
 
           <p className="text-sm font-semibold uppercase tracking-widest text-indigo-300">
             {event.category || 'Featured event'}

@@ -1,13 +1,63 @@
-import { useEffect, useState } from 'react'
-import { Link } from 'react-router-dom'
-import { CalendarDays, Users, Radio, Clock3, Plus, ArrowUpRight } from 'lucide-react'
-import api, { getErrorMessage } from '../api/client'
-import { Button, Spinner, Alert, EmptyState } from '../components/UI'
+import { CalendarDays, Radio, Clock3, Plus, ArrowUpRight } from 'lucide-react'
+import { ButtonLink, PageHeader, Spinner, Alert, EmptyState } from '../components/UI'
+import EventRow from '../components/EventRow'
+import { useEvents } from '../utils/useEvents'
+import { getEventId } from '../utils/events'
 
-const Stat=({icon:Icon,label,value,sub})=><div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm"><div className="flex items-center justify-between"><span className="text-sm font-medium text-slate-500">{label}</span><div className="rounded-xl bg-brand-50 p-2.5 text-brand-600"><Icon size={19}/></div></div><p className="mt-4 text-3xl font-bold tracking-tight text-slate-900">{value}</p><p className="mt-1 text-xs text-slate-400">{sub}</p></div>
-export default function Dashboard(){const [events,setEvents]=useState([]);const [loading,setLoading]=useState(true);const [error,setError]=useState('')
- useEffect(()=>{api.get('/events').then(r=>setEvents(r.data.events||[])).catch(e=>setError(getErrorMessage(e))).finally(()=>setLoading(false))},[])
- const published=events.filter(e=>e.status==='published').length,drafts=events.filter(e=>e.status==='draft').length
- return <div><div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end"><div><p className="text-sm font-medium text-brand-600">OVERVIEW</p><h1 className="mt-1 text-3xl font-bold tracking-tight text-slate-900">Good to see you</h1><p className="mt-2 text-sm text-slate-500">Here's what's happening across your events.</p></div><Link to="/app/events/new"><Button><Plus size={17}/>Create event</Button></Link></div>
- {error&&<div className="mt-6"><Alert>{error}</Alert></div>}{loading?<Spinner text="Loading your workspace..."/>:<><div className="mt-8 grid gap-4 sm:grid-cols-2 xl:grid-cols-4"><Stat icon={CalendarDays} label="Total events" value={events.length} sub="Events in your workspace"/><Stat icon={Radio} label="Published" value={published} sub="Visible to participants"/><Stat icon={Clock3} label="Drafts" value={drafts} sub="Still being prepared"/><Stat icon={Users} label="Registrations" value="—" sub="View attendee counts per event"/></div><div className="mt-9"><div className="mb-4 flex items-center justify-between"><div><h2 className="text-lg font-bold text-slate-900">Recent events</h2><p className="mt-1 text-sm text-slate-500">Your latest event activity.</p></div><Link to="/app/events" className="flex items-center gap-1 text-sm font-semibold text-brand-600">All events <ArrowUpRight size={16}/></Link></div>{events.length?<div className="overflow-hidden rounded-2xl border border-slate-200 bg-white">{events.slice(0,6).map(e=><Link key={e.id} to={`/app/events/${e.id}/studio`} className="flex flex-col gap-3 border-b border-slate-100 p-5 last:border-0 hover:bg-slate-50 sm:flex-row sm:items-center sm:justify-between"><div><p className="font-semibold text-slate-800">{e.name}</p><p className="mt-1 text-xs text-slate-500">{e.category||'Uncategorized'} · {e.venue||e.address||'Venue not set'}</p></div><div className="flex items-center gap-3"><span className="text-xs text-slate-500">{e.start_time?new Date(e.start_time).toLocaleDateString():''}</span><span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${e.status==='published'?'bg-emerald-50 text-emerald-700':'bg-amber-50 text-amber-700'}`}>{e.status}</span></div></Link>)}</div>:<EmptyState title="Your first event starts here" description="Create an event and customize its registration experience." action={<Link to="/app/events/new"><Button><Plus size={16}/>Create your first event</Button></Link>}/>}</div></>}</div>
+function StatCard({ icon: Icon, label, value }) {
+  return (
+    <div className="flex items-center gap-4 rounded-2xl border border-slate-200 bg-white p-5">
+      <div className="rounded-xl bg-brand-50 p-3 text-brand-600"><Icon size={20} /></div>
+      <div>
+        <p className="text-2xl font-bold text-slate-900">{value}</p>
+        <p className="text-sm text-slate-500">{label}</p>
+      </div>
+    </div>
+  )
+}
+
+export default function Dashboard() {
+  const { events, loading, error } = useEvents()
+  const countByStatus = status => events.filter(event => event.status === status).length
+
+  const createButton = (
+    <ButtonLink to="/app/events/new" className="w-full sm:w-auto"><Plus size={17} />Create event</ButtonLink>
+  )
+
+  return (
+    <div className="space-y-8">
+      <PageHeader title="Overview" description="What's happening across your events." actions={createButton} />
+
+      {error && <Alert>{error}</Alert>}
+
+      {loading ? <Spinner text="Loading your workspace..." /> : (
+        <>
+          <div className="grid gap-4 sm:grid-cols-3">
+            <StatCard icon={CalendarDays} label="Total events" value={events.length} />
+            <StatCard icon={Radio} label="Published" value={countByStatus('published')} />
+            <StatCard icon={Clock3} label="Drafts" value={countByStatus('draft')} />
+          </div>
+
+          <section>
+            <div className="mb-4 flex items-center justify-between">
+              <h2 className="text-lg font-bold text-slate-900">Recent events</h2>
+              <ButtonLink to="/app/events" variant="ghost">All events<ArrowUpRight size={16} /></ButtonLink>
+            </div>
+
+            {events.length ? (
+              <ul className="divide-y divide-slate-100 rounded-2xl border border-slate-200 bg-white">
+                {events.slice(0, 6).map(event => (
+                  <EventRow key={getEventId(event)} event={event}>
+                    <ButtonLink to={`/app/events/${getEventId(event)}/studio`} variant="secondary">Manage</ButtonLink>
+                  </EventRow>
+                ))}
+              </ul>
+            ) : (
+              <EmptyState title="Your first event starts here" description="Create an event and customize its registration experience." action={createButton} />
+            )}
+          </section>
+        </>
+      )}
+    </div>
+  )
 }
