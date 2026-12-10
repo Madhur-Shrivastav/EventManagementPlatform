@@ -29,7 +29,7 @@ function Brand() {
   return (
     <div className="flex items-center gap-3">
       <div className="grid h-10 w-10 place-items-center rounded-xl bg-brand-600 text-white"><Sparkles size={20} /></div>
-      <span className="text-xl font-bold">Gatherly</span>
+      <span className="text-xl font-bold">Evently</span>
     </div>
   )
 }
@@ -43,7 +43,7 @@ function HeroPanel() {
         <p className="mt-5 text-lg leading-8 text-slate-300">Create beautiful event pages, manage registrations and keep every attendee in sync.</p>
         <p className="mt-10 flex items-center gap-3 text-sm text-slate-300"><CalendarDays size={18} />One workspace for every event</p>
       </div>
-      <p className="text-xs text-slate-500">© {new Date().getFullYear()} Gatherly</p>
+      <p className="text-xs text-slate-500">© {new Date().getFullYear()} Evently</p>
     </section>
   )
 }

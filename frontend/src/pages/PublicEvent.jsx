@@ -314,7 +314,7 @@ const fields = allFields.filter(field =>
         key: order.key_id,
         amount: order.amount,
         currency: order.currency,
-        name: 'Gatherly Events',
+        name: 'Evently Events',
         description: event.name,
         order_id: order.order_id,
 
@@ -619,7 +619,7 @@ const fields = allFields.filter(field =>
           </div>
 
           <span className="font-bold">
-            Gatherly Events
+            Evently Events
           </span>
         </div>
       </header>
