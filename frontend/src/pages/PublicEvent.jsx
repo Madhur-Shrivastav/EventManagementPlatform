@@ -129,7 +129,11 @@ const standardFields = [
   'email',
   'email address',
   'phone',
-  'phone number'
+  'phone number',
+  'phone no',
+  'phone no.',
+  'mobile',
+  'mobile number'
 ]
 
 const normalizeLabel = label =>
