@@ -1,60 +1,16 @@
 # Event Management & Registration Platform
 
-A full-stack event management platform that enables organizations to create, customize, publish, and manage events while allowing participants to register online.
+A full-stack, serverless platform that enables organizations to create, customize, publish, and manage events while allowing participants to register online.
 
 ## Features
 
-### Organization Management
-
-- Organization registration and authentication.
-- Secure JWT-based authentication.
-- Organization-specific event management.
-
-### Event Management
-
-- Create, update, publish, and unpublish events.
-- Configure event details, dates, venue, and event mode.
-- Manage event landing pages.
-- Customize landing page sections and themes.
-
-### Registration Form Builder
-
-- Create customizable registration forms.
-- Support multiple field types:
-  - Text
-  - Email
-  - Number
-  - Phone
-  - Textarea
-  - Dropdown
-  - Radio buttons
-  - Checkboxes
-  - Date
-- Configure required and optional fields.
-
-### Ticket Management
-
-- Create multiple ticket categories.
-- Configure ticket prices and capacity.
-- Set registration start and end dates.
-- Manage ticket availability.
-
-### Participant Registration
-
-- Public event pages.
-- Online participant registration.
-- Required-field validation.
-- Duplicate registration prevention.
-- Ticket capacity validation.
-- Automatic registration number generation.
-- Registration confirmation emails.
-
-### Attendee Management
-
-- View registered participants.
-- Search attendees.
-- Filter by registration status.
-- Export attendee records as CSV.
+- **Organization Management:** Signup, login, JWT authentication, and organization-specific access.
+- **Event Management:** Create, update, publish, and manage events.
+- **Landing Page Builder:** Customize event pages, sections, and themes.
+- **Registration Form Builder:** Dynamic fields with validation and multiple input types.
+- **Ticket Management:** Multiple ticket categories, pricing, capacity, and availability.
+- **Participant Registration:** Public event registration, duplicate prevention, and confirmation emails.
+- **Attendee Management:** Search, filter, and export attendee records as CSV.
 
 ## Technology Stack
 
@@ -62,7 +18,7 @@ A full-stack event management platform that enables organizations to create, cus
 | ------------------- | ----------------------------- |
 | Frontend            | React.js, Vite                |
 | HTTP Client         | Axios                         |
-| Backend             | Python AWS Lambda             |
+| Backend             | Python, AWS Lambda            |
 | API                 | Amazon API Gateway (HTTP API) |
 | Database            | Supabase PostgreSQL           |
 | Authentication      | JWT (HS256)                   |
@@ -72,40 +28,98 @@ A full-stack event management platform that enables organizations to create, cus
 
 ## Architecture
 
+The platform uses a serverless architecture with independent Lambda functions handling different application modules.
+
+## Architecture
+
+The platform follows a serverless architecture in which the frontend communicates with seven independent AWS Lambda functions through Amazon API Gateway. Supabase PostgreSQL handles data persistence, while Amazon S3 and SES provide storage and email services.
+
 ```text
-                  React Frontend
-                  (AWS Amplify)
-                        |
-                        v
-                Amazon API Gateway
-                    (HTTP API)
-                        |
-       +----------------+----------------+
-       |                |                |
-       v                v                v
-   Auth Lambda      Events Lambda    Pages Lambda
-       |                |                |
-       +----------------+----------------+
-                        |
-                        v
-                 Supabase PostgreSQL
-                        ^
-                        |
-       +----------------+----------------+
-       |                |                |
-       v                v                v
-  Forms Lambda     Tickets Lambda   Registrations Lambda
-                                         |
-                                         v
-                                    Amazon SES
+                         ┌──────────────────────────┐
+                         │          USERS           │
+                         │  Organizations/Attendees │
+                         └────────────┬─────────────┘
+                                      │
+                         ┌────────────▼─────────────┐
+                         │       FRONTEND            │
+                         │     React.js + Vite       │
+                         │      AWS Amplify          │
+                         └────────────┬─────────────┘
+                                      │ HTTPS
+                         ┌────────────▼─────────────┐
+                         │      API GATEWAY          │
+                         │         HTTP API          │
+                         └────────────┬─────────────┘
+                                      │
+              ┌───────────────┬───────┼───────┬───────────────┐
+              │               │       │       │               │
+              ▼               ▼       ▼       ▼               ▼
+        ┌──────────┐    ┌──────────┐ ┌──────────┐ ┌──────────┐ ┌──────────┐
+        │   AUTH   │    │  EVENTS  │ │  PAGES   │ │  FORMS   │ │ TICKETS  │
+        │  LAMBDA  │    │  LAMBDA  │ │  LAMBDA  │ │  LAMBDA  │ │  LAMBDA  │
+        └────┬─────┘    └────┬─────┘ └────┬─────┘ └────┬─────┘ └────┬─────┘
+             │               │            │            │            │
+             └───────────────┴────────────┴────────────┴────────────┘
+                                      │
+                            ┌─────────▼─────────┐
+                            │                   │
+                   ┌────────▼────────┐  ┌───────▼────────┐
+                   │    SUPABASE     │  │ REGISTRATIONS  │
+                   │   POSTGRESQL    │  │     LAMBDA     │
+                   │                 │  └───────┬────────┘
+                   └────────▲────────┘          │
+                            │            ┌──────▼────────┐
+                            └────────────│   ATTENDEES   │
+                                         │     LAMBDA    │
+                                         └──────┬────────┘
+                                                │
+                                         ┌──────▼────────┐
+                                         │    SUPABASE   │
+                                         │   POSTGRESQL  │
+                                         └───────────────┘
 
-                   Attendees Lambda
-                        |
-                        v
-                 Supabase PostgreSQL
 
-             Amazon S3 - Event Media Storage
+                 ┌──────────────────────────────────────┐
+                 │          SUPPORTING SERVICES         │
+                 │                                      │
+                 │   ┌────────────┐   ┌─────────────┐  │
+                 │   │  AMAZON S3 │   │  AMAZON SES │  │
+                 │   │ File Store │   │ Email Alerts│  │
+                 │   └────────────┘   └─────────────┘  │
+                 └──────────────────────────────────────┘
 ```
+
+**Core Components**
+
+- **Frontend:** React.js hosted on AWS Amplify.
+- **API Layer:** Amazon API Gateway (HTTP API).
+- **Backend:** Seven independent Python AWS Lambda functions.
+- **Database:** Supabase PostgreSQL.
+- **Storage:** Amazon S3.
+- **Notifications:** Amazon SES.
+
+Actual Architecture Image: (mermaid-diagram.png)
+
+**Core Components:**
+
+- **Frontend:** React.js hosted on AWS Amplify.
+- **API Layer:** Amazon API Gateway.
+- **Backend:** Seven independent Python Lambda functions.
+- **Database:** Supabase PostgreSQL.
+- **Storage:** Amazon S3.
+- **Notifications:** Amazon SES.
+
+## Backend Lambda Functions
+
+| Function                       | Responsibility                          |
+| ------------------------------ | --------------------------------------- |
+| `event-platform-auth`          | Organization signup and login           |
+| `event-platform-events`        | Event management                        |
+| `event-platform-pages`         | Landing page configuration              |
+| `event-platform-forms`         | Registration form management            |
+| `event-platform-tickets`       | Ticket category management              |
+| `event-platform-registrations` | Public event retrieval and registration |
+| `event-platform-attendees`     | Attendee management and CSV export      |
 
 ## Project Structure
 
@@ -122,69 +136,57 @@ EventManagementPlatform/
 │   │   └── main.jsx
 │   ├── .env.example
 │   ├── package.json
-│   ├── package-lock.json
 │   └── vite.config.js
+│
+├── assets/
+│   └── architecture.png
 │
 ├── .gitignore
 └── README.md
 ```
 
-## Environment Variables
+## Environment Setup
 
-Create a `.env` file inside the `frontend` directory:
+Create a `.env` file inside `frontend/`:
 
 ```env
 VITE_API_BASE_URL=https://your-api-id.execute-api.ap-south-1.amazonaws.com
 ```
 
-Never commit actual credentials or secret keys to GitHub.
+Never commit credentials or secret keys to GitHub. Configure backend credentials through AWS Lambda environment variables.
 
-Backend credentials should be configured through AWS Lambda environment variables.
+## Run Locally
 
-## Backend Lambda Functions
+```bash
+git clone <repository-url>
+cd EventManagementPlatform/frontend
+npm install
+npm run dev
+```
 
-| Lambda Function              | Responsibility                                      |
-| ---------------------------- | --------------------------------------------------- |
-| event-platform-auth          | Organization signup and login                       |
-| event-platform-events        | Event creation and management                       |
-| event-platform-pages         | Landing page configuration                          |
-| event-platform-forms         | Registration form management                        |
-| event-platform-tickets       | Ticket category management                          |
-| event-platform-registrations | Public event retrieval and participant registration |
-| event-platform-attendees     | Attendee listing, filtering, and CSV export         |
+Create a production build:
+
+```bash
+npm run build
+```
 
 ## Deployment
 
-### Frontend
+- **Frontend:** AWS Amplify, connected to GitHub.
+- **Backend:** Python AWS Lambda.
+- **API:** Amazon API Gateway HTTP API.
+- **Database:** Supabase PostgreSQL.
+- **Storage:** Amazon S3.
+- **Email:** Amazon SES.
 
-The React application is deployed using AWS Amplify and connected to the GitHub repository.
+## Future Enhancements
 
-### Backend
-
-Independent Python AWS Lambda functions are connected through Amazon API Gateway HTTP API routes.
-
-### Database
-
-Supabase PostgreSQL stores organizations, users, events, landing pages, registration forms, ticket categories, registrations, and registration answers.
-
-## Security
-
-- JWT-based organization authentication.
-- Organization-level authorization.
-- Server-side validation of event ownership.
-- Registration validation and duplicate prevention.
-- Backend secrets kept outside the frontend.
-- Public endpoints restricted to published event information.
-
-## Future Improvements
-
-- QR-code-based ticket verification.
-- Online payment gateway integration.
+- QR-code ticket verification.
+- Online payment integration.
 - Automated attendee check-in.
 - Event analytics dashboard.
-- Advanced landing page editor.
-- Role-based organization team management.
+- Role-based organization management.
 
 ## License
 
-This project is developed as part of a software engineering assignment.
+Developed as part of a software engineering assignment.
