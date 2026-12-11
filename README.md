@@ -1,6 +1,7 @@
 # Event Management & Registration Platform
 
 A full-stack, serverless platform that enables organizations to create, customize, publish, and manage events while allowing participants to register online.
+Demo Video: https://drive.google.com/file/d/1gyxtNzCCOZBwkGftyP9yf7U_B2D3weG-/view?usp=drive_link
 
 ## Features
 
